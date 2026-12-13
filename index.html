@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Päevaloendur</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #111;
+      color: #f5f5f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2.5rem;
+      padding: 2rem;
+      text-align: center;
+    }
+    .label {
+      font-size: clamp(1rem, 3vw, 1.5rem);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #999;
+    }
+    #days {
+      font-size: clamp(8rem, 40vw, 22rem);
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .of {
+      font-size: clamp(1.25rem, 4vw, 2rem);
+      color: #777;
+    }
+    .bar {
+      width: min(90vw, 600px);
+      height: 10px;
+      background: #2a2a2a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    #fill {
+      height: 100%;
+      width: 0;
+      background: #4ade80;
+      transition: width 0.4s ease;
+    }
+    .done #days, .done #fill { color: #4ade80; }
+    button {
+      font: inherit;
+      font-size: clamp(1.25rem, 5vw, 2rem);
+      font-weight: 700;
+      padding: 1.25rem 3rem;
+      border: none;
+      border-radius: 1rem;
+      background: #ef4444;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:hover { background: #dc2626; }
+    button:active { transform: scale(0.97); }
+    #status { min-height: 1.5em; text-transform: none; letter-spacing: 0; font-size: 1rem; }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  </style>
+</head>
+<body>
+  <div>
+    <div class="label">Päevi</div>
+    <div id="days">0</div>
+    <div class="of">/ 90</div>
+  </div>
+  <div class="bar"><div id="fill"></div></div>
+  <button id="reset">Nulli loendur!</button>
+
+  <div id="status" class="label"></div>
+
+  <script>
+    const FILE = "kuupaev.txt";
+    const MAX = 90;
+    const DAY = 24 * 60 * 60 * 1000;
+    const TOKEN_KEY = "github-token";
+
+    // Kasutaja ja repo tuletatakse aadressist KASUTAJA.github.io/REPO/
+    const OWNER = location.hostname.endsWith(".github.io") ? location.hostname.split(".")[0] : null;
+    const REPO = location.pathname.split("/")[1] || (OWNER ? OWNER + ".github.io" : null);
+    const API = OWNER ? `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE}` : null;
+
+    let start = null; // alguskuupäev (Date, kohalik südaöö)
+
+    const status = (t) => document.getElementById("status").textContent = t;
+
+    function today() {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+
+    function toText(d) {
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    function parse(text) {
+      const m = text.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) throw new Error("Vigane kuupäev failis: " + text.trim());
+      return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    }
+
+    async function load() {
+      try {
+        let text;
+        if (API) {
+          // GitHubi API annab kohe värske sisu (Pages uueneb ~1 min viitega)
+          const r = await fetch(API + "?t=" + Date.now(), { headers: { Accept: "application/vnd.github.raw" } });
+          if (r.ok) text = await r.text();
+        }
+        if (text === undefined) {
+          const r = await fetch(FILE + "?t=" + Date.now());
+          if (!r.ok) throw new Error(`${FILE} ei leitud`);
+          text = await r.text();
+        }
+        start = parse(text);
+        status("");
+      } catch (e) {
+        status(e.message);
+      }
+      render();
+    }
+
+    function render() {
+      if (!start) return;
+      const days = Math.min(MAX, Math.max(0, Math.round((today() - start) / DAY)));
+      document.getElementById("days").textContent = days;
+      document.getElementById("fill").style.width = (days / MAX * 100) + "%";
+      document.body.classList.toggle("done", days >= MAX);
+    }
+
+    async function reset() {
+      if (!API) {
+        alert("Nullimine töötab ainult GitHub Pagesis. Kohalikult muuda kuupäeva failis " + FILE + ".");
+        return;
+      }
+      if (!confirm("Oled Sa kindel, et soovid loendurit nullida?")) return;
+
+      let token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        token = prompt("Sisesta GitHubi token (vaata README.md). See salvestatakse ainult selles brauseris.");
+        if (!token) return;
+        token = token.trim();
+      }
+      const headers = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" };
+
+      try {
+        status("Salvestan…");
+        const cur = await fetch(API + "?t=" + Date.now(), { headers });
+        if (cur.status === 401 || cur.status === 403) throw Object.assign(new Error("Token ei kehti"), { bad: true });
+        const sha = cur.ok ? (await cur.json()).sha : undefined;
+
+        const t = today();
+        const res = await fetch(API, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({ message: "Loendur nullitud " + toText(t), content: btoa(toText(t) + "\n"), sha }),
+        });
+        if (res.status === 401 || res.status === 403 || res.status === 404) {
+          throw Object.assign(new Error("Tokenil puudub õigus faili muuta"), { bad: true });
+        }
+        if (!res.ok) throw new Error("Salvestamine ebaõnnestus (" + res.status + ")");
+
+        localStorage.setItem(TOKEN_KEY, token);
+        start = t;
+        render();
+        status("");
+      } catch (e) {
+        if (e.bad) localStorage.removeItem(TOKEN_KEY);
+        status(e.message);
+      }
+    }
+
+    document.getElementById("reset").addEventListener("click", reset);
+
+    load();
+    setInterval(render, 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+  </script>
+</body>
+</html>
