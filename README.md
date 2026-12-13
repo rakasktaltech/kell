@@ -1,6 +1,6 @@
 # Päevaloendur
 
-Minimalistlik veebileht, mis loeb päevi 0-st kuni 90-ni. Nupp **„Nulli loendur!"** alustab lugemist uuesti nullist.
+Minimalistlik veebileht, mis loeb päevi 0-st kuni 90-ni. Alguskuupäeva hoitakse failis `kuupaev.txt`; nupp **„Nulli loendur!"** näitab QR-koodi, millega saab telefonis selle faili muutmise lehe avada.
 
 Failid:
 
@@ -11,9 +11,19 @@ Failid:
 
 - Leht loeb alguskuupäeva failist `kuupaev.txt` ja näitab, mitu päeva sellest on möödunud. Kõik seadmed näevad sama loendurit.
 - Päev vahetub kohaliku aja järgi keskööl. Loendur peatub 90 juures (number ja riba muutuvad roheliseks).
-- Nupp **„Nulli loendur!"** kirjutab `kuupaev.txt` faili tänase kuupäeva. Selleks teeb leht GitHubi API kaudu repositooriumisse commit'i, mistõttu on vaja tokenit (vt allpool).
-- Kui avad `index.html`'i topeltklikiga otse kettalt, ei saa brauser faili `kuupaev.txt` lugeda. Kohalikuks proovimiseks käivita kaustas `python -m http.server` ja ava <http://localhost:8000>. Nullimine töötab ainult GitHub Pagesis.
-- Kuupäeva võib ka käsitsi muuta: ava GitHubis `kuupaev.txt` → pliiatsi ikoon → muuda → **Commit changes**.
+- Leht loeb faili iga 10 minuti järel uuesti, nii et pidevalt lahti olev teler uueneb ise.
+- Kui avad `index.html`'i topeltklikiga otse kettalt, ei saa brauser faili `kuupaev.txt` lugeda. Kohalikuks proovimiseks käivita kaustas `python -m http.server` ja ava <http://localhost:8000>.
+
+## Loenduri nullimine
+
+1. Vajuta lehel **„Nulli loendur!"**. Avaneb QR-kood ja tänane kuupäev.
+2. Skaneeri QR-kood telefoniga. See avab GitHubis `kuupaev.txt` muutmise lehe (vajab sisselogimist).
+3. Kirjuta faili tänane kuupäev kujul `AAAA-KK-PP` ja vajuta **Commit changes**.
+4. Sulge teleris aken (**Sulge** või puldi tagasi-nupp). Leht loeb faili kohe uuesti.
+
+Sama saab teha ka ilma QR-koodita: ava GitHubis `kuupaev.txt` → pliiatsi ikoon → muuda → **Commit changes**.
+
+Faili saavad muuta ainult need, kellel on repole kirjutusõigus. Teised külastajad näevad QR-koodi, aga GitHub ei lase neil faili muuta.
 
 ## Hostimine GitHub Pagesis
 
@@ -56,20 +66,7 @@ Asenda `KASUTAJANIMI` ja `loendur` enda kasutajanime ja repositooriumi nimega.
    https://KASUTAJANIMI.github.io/loendur/
    ```
 
-### 4. Loo nupu jaoks token
-
-Staatiline leht ei saa ise faile muuta, seega kasutab nupp GitHubi tokenit. Token ei ole koodis: see küsitakse esimesel nullimisel ja salvestatakse ainult selle seadme brauserisse. Teised külastajad näevad loendurit, aga ilma tokenita nad seda nullida ei saa.
-
-1. Ava GitHubis **Settings** (sinu profiili, mitte repo oma) → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
-2. **Token name**: nt `loendur`. **Expiration**: vali sobiv aeg (aegunud tokeni asemel tuleb teha uus).
-3. **Repository access**: **Only select repositories** → vali ainult loenduri repo.
-4. **Permissions** → **Repository permissions** → **Contents**: **Read and write**.
-5. Vajuta **Generate token** ja kopeeri token (algab `github_pat_…`).
-6. Ava leht, vajuta **„Nulli loendur!"** ja kleebi token küsimisel.
-
-Igas seadmes (telefon, arvuti) tuleb token üks kord sisestada. Kui token on vale või aegunud, kustutab leht selle ja küsib järgmisel korral uuesti.
-
-**Turvalisus:** kes su tokeni saab, saab muuta ainult selle ühe repo faile. Ära sisesta tokenit võõrastes arvutites. Kui token lekib, kustuta see samas GitHubi menüüs.
+**NB!** QR-kood eeldab, et haru nimi on `main`. Kui kasutad muud haru, muuda `index.html`'is rida `const BRANCH = "main";`.
 
 ### Muudatuste tegemine
 
